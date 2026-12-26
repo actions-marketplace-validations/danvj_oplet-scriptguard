@@ -7,7 +7,8 @@ name = "oplet-scriptguard"
 version = "0.1.0"
 description = "Real-browser PCI DSS v4.0.1 (6.4.3 & 11.6.1) payment-page script inventory and drift-detection CLI."
 readme = "README.md"
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{name = "Oplet", email = "support@oplet.nz"}]
 keywords = ["pci-dss", "6.4.3", "11.6.1", "magecart", "sri", "csp", "security", "playwright"]
@@ -16,7 +17,6 @@ classifiers = [
   "Environment :: Console",
   "Intended Audience :: Developers",
   "Intended Audience :: Information Technology",
-  "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
   "Topic :: Security",
 ]

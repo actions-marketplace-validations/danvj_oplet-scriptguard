@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package, Playwright Chromium, and test tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install . pytest build twine
+          python -m playwright install chromium
+      - name: Run CLI test suite
+        run: pytest -q
+      - name: Build and verify distributions
+        run: |
+          python -m build
+          twine check dist/*

@@ -1,6 +1,7 @@
 # oplet-scriptguard
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/oplet-scriptguard.svg)](https://pypi.org/project/oplet-scriptguard/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](pyproject.toml)
 
 Open-source, real-browser **PCI DSS v4.0.1 (Requirements 6.4.3 & 11.6.1)** payment-page script inventory and drift-detection CLI & GitHub Action — powered by Playwright headless Chromium.
@@ -67,6 +68,9 @@ Outputs: `grade`, `score`, `script_count`, `drift_detected`. Writes a clean Mark
 
 ## Guides & Benchmark
 
+- Source & GitHub Action: https://github.com/danvj/oplet-scriptguard
+- PyPI Package: https://pypi.org/project/oplet-scriptguard/
+- GitHub Actions Marketplace: https://github.com/marketplace/actions/oplet-scriptguard-pci-6-4-3-11-6-1-check
 - Free online scanner: https://scriptguard.oplet.nz
 - 2026 Checkout Script Security Benchmark: https://scriptguard.oplet.nz/benchmark
 - PCI DSS 6.4.3 & 11.6.1 guides: https://scriptguard.oplet.nz/guides
