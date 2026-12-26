@@ -40,6 +40,19 @@ def _get_semaphore(max_concurrency: int) -> asyncio.Semaphore:
     return _SCAN_SEMAPHORE
 
 
+def _parse_csp_directives(csp: str) -> dict[str, list[str]]:
+    """Parse a CSP header into lowercase directive -> tokens (first directive wins per CSP3)."""
+    directives: dict[str, list[str]] = {}
+    for clause in (csp or "").split(";"):
+        parts = clause.strip().split()
+        if not parts:
+            continue
+        name = parts[0].lower()
+        if name not in directives:
+            directives[name] = [t.lower() for t in parts[1:]]
+    return directives
+
+
 def _origin(url: str) -> str:
     try:
         parts = urlsplit(url)
@@ -89,6 +102,8 @@ def evaluate_compliance(scan: dict[str, Any]) -> dict[str, Any]:
     ad_or_widget = [s for s in scripts if s.get("category") in ("analytics", "widget")]
     unknown_tp = [s for s in scripts if s.get("category") == "unknown_third_party"]
 
+    directives = _parse_csp_directives(csp) if csp else {}
+
     # Header checks (11.6.1 security-impacting HTTP headers)
     if not csp:
         score -= 20
@@ -106,8 +121,19 @@ def evaluate_compliance(scan: dict[str, Any]) -> dict[str, Any]:
             }
         )
     else:
-        csp_lower = csp.lower()
-        if "'unsafe-inline'" in csp_lower and "nonce-" not in csp_lower and "sha256-" not in csp_lower and "sha384-" not in csp_lower:
+        script_elem_tokens = (
+            directives["script-src-elem"]
+            if "script-src-elem" in directives
+            else (directives["script-src"] if "script-src" in directives else directives.get("default-src", []))
+        )
+        script_src_tokens = (
+            directives["script-src"] if "script-src" in directives else directives.get("default-src", [])
+        )
+        has_script_nonce_or_hash = any(
+            t.startswith(("'nonce-", "'sha256-", "'sha384-", "'sha512-")) or t == "'strict-dynamic'"
+            for t in script_elem_tokens
+        )
+        if "'unsafe-inline'" in script_elem_tokens and not has_script_nonce_or_hash:
             score -= 10
             findings.append(
                 {
@@ -118,7 +144,7 @@ def evaluate_compliance(scan: dict[str, Any]) -> dict[str, Any]:
                     "remediation": "Replace 'unsafe-inline' in script-src with cryptographic nonces or SHA-384 hashes listed in this report.",
                 }
             )
-        if "'unsafe-eval'" in csp_lower:
+        if "'unsafe-eval'" in script_src_tokens:
             score -= 8
             findings.append(
                 {
@@ -129,7 +155,7 @@ def evaluate_compliance(scan: dict[str, Any]) -> dict[str, Any]:
                     "remediation": "Audit dependent scripts and remove 'unsafe-eval' from script-src.",
                 }
             )
-        if re.search(r"script-src[^;]*\s\*(\s|;|$)", csp_lower):
+        if "*" in script_elem_tokens or "*" in script_src_tokens:
             score -= 12
             findings.append(
                 {
@@ -153,7 +179,7 @@ def evaluate_compliance(scan: dict[str, Any]) -> dict[str, Any]:
             }
         )
 
-    if not xfo and "frame-ancestors" not in csp.lower():
+    if not xfo and "frame-ancestors" not in directives:
         score -= 6
         findings.append(
             {

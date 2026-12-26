@@ -28,6 +28,12 @@ oplet-scriptguard scan https://yourstore.com/checkout --format csv > inventory-6
 oplet-scriptguard check https://yourstore.com/checkout \
   --baseline scriptguard-baseline.json \
   --fail-on high
+
+# 4. Offline behind-login / cart-checkout .har scan (no browser launched)
+oplet-scriptguard scan --har checkout.har --page-url-filter /checkout --format csv > inventory-6-4-3.csv
+
+# 5. Export SARIF 2.1.0 for GitHub Code Scanning (Security tab alerts)
+oplet-scriptguard scan https://yourstore.com/checkout --format sarif --output scriptguard.sarif
 ```
 
 Exit codes: `0` pass, `1` threshold exceeded (finding or drift), `2` invalid input / scan error.

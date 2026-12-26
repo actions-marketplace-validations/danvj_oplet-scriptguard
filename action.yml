@@ -1,19 +1,32 @@
 name: "Oplet ScriptGuard — PCI 6.4.3 & 11.6.1 Check"
-description: "Real-browser payment-page script inventory, security header audit, and baseline drift detection."
+description: "Real-browser or offline HAR payment-page script inventory, security header audit, SARIF 2.1.0, and baseline drift detection."
 branding:
   icon: "shield"
   color: "blue"
 
 inputs:
   url:
-    description: "Public HTTPS checkout or payment page URL to inspect"
-    required: true
+    description: "Public HTTPS checkout or payment page URL to inspect (omit when using har)"
+    required: false
+    default: ""
+  har:
+    description: "Path to an offline DevTools .har capture (omit when using url)"
+    required: false
+    default: ""
   mode:
     description: "scan or check (check diffs against baseline JSON)"
     required: false
     default: "scan"
   baseline:
     description: "Path to baseline JSON file (required when mode is check)"
+    required: false
+    default: ""
+  format:
+    description: "Output format: markdown, json, csv (scan only), sarif, or table"
+    required: false
+    default: "markdown"
+  sarif-file:
+    description: "Optional file path to write output (e.g. scriptguard.sarif for upload-sarif)"
     required: false
     default: ""
   fail-on:
@@ -33,7 +46,7 @@ outputs:
     description: "Numeric score (0-100)"
     value: ${{ steps.run.outputs.score }}
   script_count:
-    description: "Total scripts observed in headless Chromium"
+    description: "Total scripts observed"
     value: ${{ steps.run.outputs.script_count }}
   drift_detected:
     description: "true or false (check mode)"
@@ -51,20 +64,34 @@ runs:
       run: |
         python -m pip install --upgrade pip
         python -m pip install "${{ github.action_path }}"
-        python -m playwright install chromium
+        if [ -z "${{ inputs.har }}" ]; then
+          python -m playwright install chromium
+        fi
     - name: Run ScriptGuard
       id: run
       shell: bash
       run: |
-        if [ "${{ inputs.mode }}" = "check" ]; then
-          oplet-scriptguard check "${{ inputs.url }}" \
-            --baseline "${{ inputs.baseline }}" \
-            --format markdown \
-            --fail-on "${{ inputs.fail-on }}" \
-            --timeout-ms "${{ inputs.timeout-ms }}"
+        TARGET_ARGS=()
+        if [ -n "${{ inputs.har }}" ]; then
+          TARGET_ARGS+=(--har "${{ inputs.har }}")
         else
-          oplet-scriptguard scan "${{ inputs.url }}" \
-            --format markdown \
+          TARGET_ARGS+=("${{ inputs.url }}")
+        fi
+        OUT_ARGS=()
+        if [ -n "${{ inputs.sarif-file }}" ]; then
+          OUT_ARGS+=(--output "${{ inputs.sarif-file }}")
+        fi
+        if [ "${{ inputs.mode }}" = "check" ]; then
+          oplet-scriptguard check "${TARGET_ARGS[@]}" \
+            --baseline "${{ inputs.baseline }}" \
+            --format "${{ inputs.format }}" \
             --fail-on "${{ inputs.fail-on }}" \
-            --timeout-ms "${{ inputs.timeout-ms }}"
+            --timeout-ms "${{ inputs.timeout-ms }}" \
+            "${OUT_ARGS[@]}"
+        else
+          oplet-scriptguard scan "${TARGET_ARGS[@]}" \
+            --format "${{ inputs.format }}" \
+            --fail-on "${{ inputs.fail-on }}" \
+            --timeout-ms "${{ inputs.timeout-ms }}" \
+            "${OUT_ARGS[@]}"
         fi

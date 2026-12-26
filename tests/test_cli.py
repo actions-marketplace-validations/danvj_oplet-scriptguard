@@ -133,3 +133,157 @@ def test_cli_blocks_private_url_by_default(capsys) -> None:
     rc = cli.main(["scan", "https://127.0.0.1/checkout"])
     assert rc == 2
     assert "Error:" in capsys.readouterr().err
+
+
+def test_cli_csp_directive_scoping_ignores_style_src_unsafe_inline() -> None:
+    from oplet_scriptguard.scanner import evaluate_compliance
+
+    res = evaluate_compliance(
+        {
+            "headers": {
+                "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'",
+                "strict-transport-security": "max-age=31536000; includeSubDomains",
+                "x-frame-options": "DENY",
+                "x-content-type-options": "nosniff",
+                "referrer-policy": "strict-origin-when-cross-origin",
+            },
+            "scripts": [
+                {
+                    "script_type": "external",
+                    "src_url": "https://shop.example/app.js",
+                    "vendor": "First-Party",
+                    "category": "first_party",
+                    "is_third_party": False,
+                    "integrity": None,
+                }
+            ],
+            "beacons": [],
+            "frames": [],
+            "forms": [],
+        }
+    )
+    assert res["score"] == 100
+    assert res["grade"] == "A"
+    assert not any("unsafe-inline" in f["title"] for f in res["findings"])
+
+
+def test_cli_har_offline_scan_check_and_sarif(tmp_path: Path, capsys) -> None:
+    import base64
+
+    html = (
+        "<!doctype html><html><head><title>Cart Checkout</title></head>"
+        "<body><script src='https://js.stripe.com/v3/'></script>"
+        "<script>window.boot = true;</script>"
+        "<iframe src='https://js.stripe.com/frame'></iframe></body></html>"
+    )
+    js_body = "/* stripe stub */"
+    har = {
+        "log": {
+            "entries": [
+                {
+                    "_resourceType": "document",
+                    "request": {
+                        "url": "https://shop.example/checkout",
+                        "cookies": [{"name": "sid", "value": "SECRET_COOKIE"}],
+                        "headers": [{"name": "Authorization", "value": "Bearer SECRET_TOKEN"}],
+                        "postData": {"text": "password=SUPERSECRET"},
+                    },
+                    "response": {
+                        "status": 200,
+                        "headers": [
+                            {"name": "Content-Type", "value": "text/html; charset=utf-8"},
+                            {"name": "Set-Cookie", "value": "sid=SECRET_SET_COOKIE"},
+                            {"name": "Strict-Transport-Security", "value": "max-age=31536000"},
+                        ],
+                        "content": {
+                            "mimeType": "text/html",
+                            "encoding": "base64",
+                            "text": base64.b64encode(html.encode("utf-8")).decode("ascii"),
+                        },
+                    },
+                },
+                {
+                    "_resourceType": "script",
+                    "request": {"url": "https://js.stripe.com/v3/"},
+                    "response": {
+                        "status": 200,
+                        "headers": [{"name": "Content-Type", "value": "application/javascript"}],
+                        "content": {"mimeType": "application/javascript", "text": js_body},
+                    },
+                },
+                {
+                    "_resourceType": "fetch",
+                    "request": {"url": "https://api.stripe.com/v1/tokens"},
+                    "response": {"status": 200, "headers": [], "content": {}},
+                },
+            ]
+        }
+    }
+    har_path = tmp_path / "checkout.har"
+    har_path.write_text(json.dumps(har), encoding="utf-8")
+    baseline = tmp_path / "har-baseline.json"
+    sarif_path = tmp_path / "out.sarif"
+
+    rc = cli.main(
+        [
+            "scan",
+            "--har",
+            str(har_path),
+            "--page-url-filter",
+            "/checkout",
+            "--save-baseline",
+            str(baseline),
+            "--format",
+            "sarif",
+            "--output",
+            str(sarif_path),
+        ]
+    )
+    assert rc == 0
+    assert baseline.is_file()
+    sarif_raw = sarif_path.read_text(encoding="utf-8")
+    assert "SECRET_COOKIE" not in sarif_raw
+    assert "SECRET_TOKEN" not in sarif_raw
+    assert "SUPERSECRET" not in sarif_raw
+    assert "SECRET_SET_COOKIE" not in sarif_raw
+    sarif = json.loads(sarif_raw)
+    assert sarif["version"] == "2.1.0"
+    driver = sarif["runs"][0]["tool"]["driver"]
+    assert driver["name"] == "oplet-scriptguard"
+    assert driver["version"] == "0.2.0"
+    assert len(sarif["runs"][0]["results"]) >= 1
+
+    base_raw = baseline.read_text(encoding="utf-8")
+    assert "SECRET_COOKIE" not in base_raw
+    assert "SECRET_TOKEN" not in base_raw
+    assert "SUPERSECRET" not in base_raw
+    base_data = json.loads(base_raw)
+    assert base_data["scan_source"] == "har"
+    assert base_data["stats"]["external_scripts"] == 1
+    assert base_data["stats"]["inline_scripts"] == 1
+    assert base_data["stats"]["third_party_beacons"] == 1
+
+    # Check drift cleanly passes (exit 0) and emits SARIF 2.1.0
+    drift_sarif_path = tmp_path / "drift.sarif"
+    rc = cli.main(
+        [
+            "check",
+            "--har",
+            str(har_path),
+            "--baseline",
+            str(baseline),
+            "--format",
+            "sarif",
+            "--output",
+            str(drift_sarif_path),
+        ]
+    )
+    assert rc == 0
+    drift_sarif = json.loads(drift_sarif_path.read_text(encoding="utf-8"))
+    assert drift_sarif["version"] == "2.1.0"
+    assert drift_sarif["runs"][0]["results"] == []
+
+    # Invalid combo: both url and --har
+    rc = cli.main(["scan", "https://example.com", "--har", str(har_path)])
+    assert rc == 2
+    capsys.readouterr()
