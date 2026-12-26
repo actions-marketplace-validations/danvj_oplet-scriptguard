@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oplet-scriptguard"
+version = "0.1.0"
+description = "Real-browser PCI DSS v4.0.1 (6.4.3 & 11.6.1) payment-page script inventory and drift-detection CLI."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [{name = "Oplet", email = "support@oplet.nz"}]
+keywords = ["pci-dss", "6.4.3", "11.6.1", "magecart", "sri", "csp", "security", "playwright"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Information Technology",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+dependencies = [
+  "playwright>=1.40",
+]
+
+[project.urls]
+Homepage = "https://scriptguard.oplet.nz"
+Documentation = "https://scriptguard.oplet.nz/cli"
+Guides = "https://scriptguard.oplet.nz/guides"
+Repository = "https://github.com/danvj/oplet-scriptguard"
+Issues = "https://github.com/danvj/oplet-scriptguard/issues"
+
+[project.scripts]
+oplet-scriptguard = "oplet_scriptguard.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["oplet_scriptguard*"]

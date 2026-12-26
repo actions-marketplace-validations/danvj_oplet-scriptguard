@@ -1,0 +1,70 @@
+name: "Oplet ScriptGuard — PCI 6.4.3 & 11.6.1 Check"
+description: "Real-browser payment-page script inventory, security header audit, and baseline drift detection."
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  url:
+    description: "Public HTTPS checkout or payment page URL to inspect"
+    required: true
+  mode:
+    description: "scan or check (check diffs against baseline JSON)"
+    required: false
+    default: "scan"
+  baseline:
+    description: "Path to baseline JSON file (required when mode is check)"
+    required: false
+    default: ""
+  fail-on:
+    description: "Exit non-zero threshold (critical, high, medium, low, any, or none)"
+    required: false
+    default: "high"
+  timeout-ms:
+    description: "Navigation timeout in milliseconds"
+    required: false
+    default: "15000"
+
+outputs:
+  grade:
+    description: "PCI readiness grade (A-F)"
+    value: ${{ steps.run.outputs.grade }}
+  score:
+    description: "Numeric score (0-100)"
+    value: ${{ steps.run.outputs.score }}
+  script_count:
+    description: "Total scripts observed in headless Chromium"
+    value: ${{ steps.run.outputs.script_count }}
+  drift_detected:
+    description: "true or false (check mode)"
+    value: ${{ steps.run.outputs.drift_detected }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install oplet-scriptguard & Chromium
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install "${{ github.action_path }}"
+        python -m playwright install chromium
+    - name: Run ScriptGuard
+      id: run
+      shell: bash
+      run: |
+        if [ "${{ inputs.mode }}" = "check" ]; then
+          oplet-scriptguard check "${{ inputs.url }}" \
+            --baseline "${{ inputs.baseline }}" \
+            --format markdown \
+            --fail-on "${{ inputs.fail-on }}" \
+            --timeout-ms "${{ inputs.timeout-ms }}"
+        else
+          oplet-scriptguard scan "${{ inputs.url }}" \
+            --format markdown \
+            --fail-on "${{ inputs.fail-on }}" \
+            --timeout-ms "${{ inputs.timeout-ms }}"
+        fi
